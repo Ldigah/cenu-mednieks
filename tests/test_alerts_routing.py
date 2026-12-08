@@ -35,6 +35,14 @@ def test_recipients_follow_watchlists():
     assert alerts.recipients(ud, "other-product") == []
 
 
+def test_recipients_honor_master_switch():
+    ud = ud_fixture()
+    users.set_pref(U(ud, 2), "notify", False)
+    assert [u["chat_id"] for u in alerts.recipients(ud, "jbl-flip-7")] == [1]
+    users.set_pref(U(ud, 1), "notify", False)
+    assert alerts.recipients(ud, "jbl-flip-7") == []
+
+
 def test_hold_and_flush_quiet_hours():
     ud = ud_fixture()
     member = U(ud, 2)

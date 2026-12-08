@@ -152,7 +152,7 @@ HELP = (
     "/tag &lt;part&gt; #tag / /untag &lt;part&gt; #tag — organize\n"
     "/remove &lt;part&gt; — stop tracking (asks to confirm)\n\n"
     "<b>You</b>\n"
-    "/settings — digest, quiet hours, language\n"
+    "/settings — notifications, digest, quiet hours, language\n"
     "/watchall — (owner) toggle hearing about everything\n"
     "/quota — how many products you can still add\n"
     "/whoami — your profile\n"
@@ -160,6 +160,8 @@ HELP = (
     "Alerts: best-price drops ≥ threshold, all-time lows, discounts, restocks, "
     "target hits. Rises are recorded silently. Quiet hours hold alerts until "
     "morning.\n"
+    "🔔 Notifications off (in /settings) silences every ping — /prices, /best and "
+    "/stats still work whenever you want a look.\n"
     "💡 Instant answers here; /add and /chart results arrive with the next "
     "tracker run (~2–5 min when triggered from the app or the Worker)."
 )
@@ -193,7 +195,7 @@ HELP_LV = (
     "/tag &lt;daļa&gt; #tags / /untag &lt;daļa&gt; #tags — kārtot\n"
     "/remove &lt;daļa&gt; — beigt sekošanu (prasa apstiprinājumu)\n\n"
     "<b>Tu</b>\n"
-    "/settings — kopsavilkums, klusās stundas, valoda\n"
+    "/settings — paziņojumi, kopsavilkums, klusās stundas, valoda\n"
     "/watchall — (īpašnieks) dzirdēt par visu\n"
     "/quota — cik produktu vari vēl pievienot\n"
     "/whoami — tavs profils\n"
@@ -201,6 +203,8 @@ HELP_LV = (
     "Paziņojumi: cenu kritumi ≥ sliekšņa, visu laiku zemākās cenas, atlaides, "
     "atgriešanās noliktavā, mērķa trāpījumi. Kāpumi fiksējas klusi. Klusās "
     "stundas tur paziņojumus līdz rītam.\n"
+    "🔔 Paziņojumi izslēgti (settings) apklusina visu — /prices, /best un "
+    "/stats vienmēr pieejami.\n"
     "💡 Atbildes šeit tūlīt; /add un /chart rezultāti nāk ar nākamo palaišanu "
     "(~2–5 min no app vai Worker)."
 )
@@ -240,7 +244,7 @@ def register_commands(owner_chat_id=None) -> None:
         ("best", "Deepest current discounts vs 30-day average"),
         ("chart", "Price history chart for a product"),
         ("remove", "Stop tracking a product (confirm)"),
-        ("settings", "Digest, quiet hours and language"),
+        ("settings", "Notifications, digest, quiet hours and language"),
         ("quota", "Your remaining product quota"),
         ("whoami", "Your profile"),
         ("help", "How to use the bot"),
@@ -342,6 +346,8 @@ def kb_settings(user: dict) -> list[list[dict]]:
     prefs = user.get("prefs") or {}
     quiet = prefs.get("quiet") or "off"
     return [
+        [{"text": f"🔔 Notifications: {'on' if users_mod.notifications_on(user) else 'off'}",
+          "callback_data": "st:notify"}],
         [{"text": f"📰 Digest: {'on' if prefs.get('digest') else 'off'}",
           "callback_data": "st:digest"}],
         [{"text": f"🕐 Digest hour: {prefs.get('digest_hour_utc')} UTC",
@@ -1127,6 +1133,7 @@ def _send_settings(chat_id, user: dict) -> None:
     send_card(chat_id,
               f"⚙️ <b>Settings</b> — {alerts.esc(users_mod.fmt_user(user))}\n"
               "Tap a row to change.\n"
+              f"• Notifications: {'on' if users_mod.notifications_on(user) else 'off'}\n"
               f"• Digest: {'on' if prefs.get('digest') else 'off'} at "
               f"{prefs.get('digest_hour_utc')} UTC\n"
               f"• Quiet hours: {prefs.get('quiet') or 'off'}\n"
@@ -1262,7 +1269,9 @@ def handle_callback(cb: dict, products: dict, prices: dict, bot_state: dict,
 def _settings_callback(chat_id, user: dict, rest: str) -> None:
     key = rest.split(":")[0]
     prefs = user.setdefault("prefs", {})
-    if key == "digest":
+    if key == "notify":
+        users_mod.set_pref(user, "notify", not users_mod.notifications_on(user))
+    elif key == "digest":
         users_mod.set_pref(user, "digest", not prefs.get("digest"))
     elif key == "hour":
         cur = prefs.get("digest_hour_utc") or 21

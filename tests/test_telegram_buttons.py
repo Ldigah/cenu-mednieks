@@ -300,3 +300,25 @@ def test_settings_callback_cycles_prefs(monkeypatch):
                                  "message": {"chat": {"id": 2}}},
                                 products_fixture(), {}, {}, ud)
     assert u["prefs"]["digest"] is True
+
+
+def test_settings_callback_toggles_notifications(monkeypatch):
+    wire(monkeypatch)
+    ud = ud_fixture()
+    u = U(ud, 2)
+    assert u["prefs"]["notify"] is True
+    telegram_io.handle_callback({"data": "st:notify", "id": "c",
+                                 "message": {"chat": {"id": 2}}},
+                                products_fixture(), {}, {}, ud)
+    assert u["prefs"]["notify"] is False
+    telegram_io.handle_callback({"data": "st:notify", "id": "c",
+                                 "message": {"chat": {"id": 2}}},
+                                products_fixture(), {}, {}, ud)
+    assert u["prefs"]["notify"] is True
+
+
+def test_kb_settings_lists_notifications_first():
+    u = users.new_user(1, "Leon", "", users.ROLE_OWNER)
+    buttons = [b for row in telegram_io.kb_settings(u) for b in row]
+    assert buttons[0]["callback_data"] == "st:notify"
+    assert "on" in buttons[0]["text"]

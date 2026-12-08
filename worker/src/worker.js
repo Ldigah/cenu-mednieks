@@ -124,6 +124,7 @@ async function handleInstantUser(env, member, cmd, arg, chatId) {
         (member.watch_all ? " + everything" : ""),
       `• Muted: ${(member.muted || []).length}`,
       `• Quota: ${quotaLeft(member, state.products) ?? "unlimited"}`,
+      `• Notifications: ${p.notify === false ? "off" : "on"}`,
       `• Digest: ${p.digest ? "on" : "off"} at ${p.digest_hour_utc} UTC · ` +
         `quiet: ${p.quiet || "off"} · lang: ${p.lang || "en"}`,
     ].join("\n"), env);
@@ -141,10 +142,12 @@ async function handleInstantUser(env, member, cmd, arg, chatId) {
       chat_id: chatId,
       text: `⚙️ Settings — ${esc(member.name || String(member.chat_id))}\n` +
         "Tap a row to change.\n" +
+        `• Notifications: ${p.notify === false ? "off" : "on"}\n` +
         `• Digest: ${p.digest ? "on" : "off"} at ${p.digest_hour_utc} UTC\n` +
         `• Quiet hours: ${p.quiet || "off"}\n` +
         `• Language: ${p.lang || "en"}`,
       reply_markup: { inline_keyboard: [
+        [{ text: `🔔 Notifications: ${p.notify === false ? "off" : "on"}`, callback_data: "st:notify" }],
         [{ text: `📰 Digest: ${p.digest ? "on" : "off"}`, callback_data: "st:digest" }],
         [{ text: `🕐 Digest hour: ${p.digest_hour_utc} UTC`, callback_data: "st:hour" }],
         [{ text: `🌙 Quiet hours: ${p.quiet || "off"}`, callback_data: "st:quiet" }],
@@ -387,7 +390,7 @@ async function memberOf(env, chatId) {
   if (env.OWNER_CHAT_ID && String(chatId) === String(env.OWNER_CHAT_ID)) {
     return { chat_id: chatId, name: "Owner", role: "owner", status: "active",
              watch_all: true, watchlist: [], muted: [], targets: {},
-             prefs: { digest: true, digest_hour_utc: 21, quiet: "off", lang: "en" } };
+             prefs: { notify: true, digest: true, digest_hour_utc: 21, quiet: "off", lang: "en" } };
   }
   return null;
 }
@@ -474,7 +477,7 @@ async function strangerCard(env, chatId, msg) {
                       username: from.username || "", role: "member", status: "pending",
                       watch_all: false, watchlist: [], muted: [], quota: 10,
                       added: new Date().toISOString().slice(0, 19) + "Z",
-                      prefs: { digest: false, digest_hour_utc: 21, quiet: "off", lang: "en" } });
+                      prefs: { notify: true, digest: false, digest_hour_utc: 21, quiet: "off", lang: "en" } });
       return ud;
     });
     const owner = env.OWNER_CHAT_ID;
@@ -572,7 +575,11 @@ async function handleCallback(cb, env) {
       const u = (ud.users || []).find((x) => String(x.chat_id) === String(member.chat_id));
       if (!u) return ud;
       const p = u.prefs = u.prefs || {};
-      if (rest === "digest") { p.digest = !p.digest; msg = `Digest ${p.digest ? "on" : "off"}`; }
+      if (rest === "notify") {
+        p.notify = p.notify === false;  // toggle: absent/true → off, false → on
+        msg = `Notifications ${p.notify ? "on" : "off"}`;
+      }
+      else if (rest === "digest") { p.digest = !p.digest; msg = `Digest ${p.digest ? "on" : "off"}`; }
       else if (rest === "hour") {
         const hours = [5, 13, 21];
         p.digest_hour_utc = hours[(hours.indexOf(p.digest_hour_utc || 21) + 1) % 3];

@@ -112,6 +112,24 @@ def test_quiet_hours_wrap_midnight():
     assert not users.is_quiet_now(u, datetime(2026, 11, 19, 8, 0, tzinfo=UTC))  # end exclusive
 
 
+def test_notifications_master_switch():
+    ud = users.ensure(None)
+    member = mk(ud, chat_id=2)
+    assert users.notifications_on(member) is True            # default on
+    users.watch(member, "jbl-flip-7")
+    users.set_pref(member, "notify", False)
+    assert users.notifications_on(member) is False
+    assert not users.wants_alert(member, "jbl-flip-7")       # master switch beats watch
+    users.set_pref(member, "notify", True)
+    assert users.wants_alert(member, "jbl-flip-7")
+    # a pre-switch users.json without the key stays on
+    old = users.ensure({"users": [{"chat_id": 9, "role": "member", "status": "active",
+                                   "watch_all": False, "watchlist": ["x"]}]})
+    u9 = U(old, 9)
+    assert users.notifications_on(u9) is True
+    assert users.wants_alert(u9, "x")
+
+
 def test_merge_users_union_and_record_wins():
     theirs = users.ensure({"users": [
         {"chat_id": 1, "name": "Old", "role": "owner", "status": "active",

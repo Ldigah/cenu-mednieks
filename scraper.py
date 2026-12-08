@@ -391,11 +391,13 @@ def main() -> int:
                     log.warning("FAIL %s · %s (×%d): %s",
                                 product["id"], offer["store"], st["fails"], err)
                     # alert at 3 consecutive fails, then re-nag every 5th so a dead
-                    # offer never goes permanently quiet — ops noise, owner only
+                    # offer never goes permanently quiet — ops noise, owner only,
+                    # silenced by the owner's master switch like everything else
                     nag = (st["fails"] == FAIL_ALERT_AFTER
                            or (st["fails"] > FAIL_ALERT_AFTER
                                and (st["fails"] - FAIL_ALERT_AFTER) % 5 == 0))
-                    if send and not args.health and nag and chat_id:
+                    if send and not args.health and nag and chat_id \
+                            and owner_u and users_mod.notifications_on(owner_u):
                         telegram_io.send_message(
                             chat_id, alerts.failure_alert(entry, st["fails"], err or "?"))
                     results.append((offer, None))
@@ -459,6 +461,8 @@ def main() -> int:
                 # target prices (Q21): personal pings when the best price ≤ a user's target
                 if send and not args.health:
                     for u in users_mod.active(ud):
+                        if not users_mod.notifications_on(u):
+                            continue
                         # target_status records the hit itself (no double alerts)
                         if users_mod.target_status(u, product["id"], best_price) != "new-low":
                             continue
@@ -476,14 +480,16 @@ def main() -> int:
         # --- 3. Reports: per-user personal digests (Q20) + budget (Q38) ---
         hour = datetime.now(UTC).hour
         if send and not args.health:
-            if first_run and chat_id:
+            if first_run and chat_id and owner_u \
+                    and users_mod.notifications_on(owner_u):
                 telegram_io.send_message(
                     chat_id, f"✅ <b>Cenu Mednieks initialized</b> — tracking "
                              f"{len(products['products'])} products ({ok} ok, {failed} failed).")
             all_ids = [p["id"] for p in products["products"]]
             for u in users_mod.active(ud):
                 prefs = u.get("prefs") or {}
-                if not prefs.get("digest") or args.no_digest or not products["products"]:
+                if not prefs.get("digest") or args.no_digest or not products["products"] \
+                        or not users_mod.notifications_on(u):
                     continue
                 if not (args.digest
                         or prefs.get("digest_hour_utc", DIGEST_RUN_HOUR_UTC) == hour):
@@ -499,12 +505,13 @@ def main() -> int:
                         lines.append(budget)
                 telegram_io.send_message(u["chat_id"], "\n".join(lines))
             warn = alerts.budget_warning(bot_state.setdefault("usage", {}))
-            if warn and chat_id:
+            if warn and chat_id and owner_u and users_mod.notifications_on(owner_u):
                 telegram_io.send_message(chat_id, warn)
         if args.health:
             summary = alerts.health_summary(products, prices)
             print(summary)
-            if send and "⚠️" in summary and chat_id:
+            if send and "⚠️" in summary and chat_id and owner_u \
+                    and users_mod.notifications_on(owner_u):
                 telegram_io.send_message(chat_id, summary)
 
         # --- 4. Persist (merged over anything another runner wrote meanwhile) ---

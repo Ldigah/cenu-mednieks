@@ -44,7 +44,8 @@ def new_user(chat_id, name: str = "", username: str = "", role: str = ROLE_MEMBE
             "targets": {},      # phase 2 (Q21): pid → target price in EUR
             "targets_hit": {},  # pid → price at last target alert (re-alert on new lows)
             "added": datetime.now(UTC).isoformat(timespec="seconds"),
-            "prefs": {"digest": role == ROLE_OWNER, "digest_hour_utc": DIGEST_HOURS_UTC[2],
+            "prefs": {"notify": True, "digest": role == ROLE_OWNER,
+                      "digest_hour_utc": DIGEST_HOURS_UTC[2],
                       "quiet": "off", "lang": "en"}}
 
 
@@ -163,7 +164,12 @@ def block(users: dict, chat_id) -> dict | None:
 # ---------------------------------------------------------------------------
 
 def wants_alert(user: dict, product_id: str) -> bool:
+    """Routing predicate: active, master switch on, not muted, and watched
+    (or watch_all). The master switch (prefs.notify) gates every proactive
+    message — see notifications_on()."""
     if not user or user.get("status") != ST_ACTIVE:
+        return False
+    if not notifications_on(user):
         return False
     pid = str(product_id)
     if pid in (user.get("muted") or []):
@@ -243,6 +249,9 @@ def quota_left(user: dict, products: dict) -> int | None:
 def set_pref(user: dict, key: str, value) -> bool:
     """Validated pref write. Returns False for unknown keys/values."""
     prefs = user.setdefault("prefs", {})
+    if key == "notify":
+        prefs["notify"] = bool(value)
+        return True
     if key == "digest":
         prefs["digest"] = bool(value)
         return True
@@ -263,6 +272,14 @@ def set_pref(user: dict, key: str, value) -> bool:
         prefs["lang"] = value
         return True
     return False
+
+
+def notifications_on(user: dict) -> bool:
+    """Master notification switch (prefs.notify, default on). Off silences every
+    proactive message — product alerts, target pings, failure nags, digest,
+    budget warnings, health reports. Command replies still work (pull, not push).
+    Toggle in /settings; the absent key means on for pre-switch users.json."""
+    return bool(((user or {}).get("prefs") or {}).get("notify", True))
 
 
 def is_quiet_now(user: dict, now: datetime) -> bool:
